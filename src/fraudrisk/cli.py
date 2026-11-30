@@ -25,7 +25,7 @@ from .errors import (
     OverlapPolicyMismatchError,
     PipelineError,
 )
-from .modeling import ConstantScoreBaseline, fit_on_training_rows, model_scores, prepare_scoring_frame
+from .modeling import ConstantScoreBaseline, fit_on_training_rows, model_scores, prepare_scoring_frame, serving_scores
 from .policy import compare, enforce, load_policy, observed_findings
 from .provenance import (
     canonical_json,
@@ -296,7 +296,7 @@ def cmd_train(args) -> int:
     vmask = assign_tv == "validation"
     X_val, y_val = X_tv.loc[vmask], y_tv[vmask]
     ids_val = [r for r, m in zip(ids_tv, vmask) if m]
-    s_model = model_scores(pipe, X_val)
+    s_model = serving_scores(pipe, X_val)
     s_base = baseline.score(len(X_val))
 
     sel_model, cand_model = select_max_f1_threshold(y_val, s_model)
@@ -308,7 +308,7 @@ def cmd_train(args) -> int:
     joblib.dump(pipe, model_path)
     # our own just-written artifact: reload only to prove the round trip is bitwise identical
     reloaded = joblib.load(model_path)
-    if not np.array_equal(model_scores(reloaded, X_val), s_model):
+    if not np.array_equal(serving_scores(reloaded, X_val), s_model):
         raise PipelineError("serialisation round trip changed validation scores")
 
     hdr = _header(args, loaded)
@@ -364,6 +364,7 @@ def cmd_train(args) -> int:
         **hdr,
         "frozen_at_utc": utc_now(),
         "frozen_before_test_scoring": True,
+        "scoring_mode": "single_row_v1",
         "data_sha256": loaded.source_sha256,
         "split_manifest_sha256": sha256_file(out / F_SPLIT),
         "split_membership_sha256": sha256_file(out / F_MEMBERSHIP),
@@ -453,7 +454,11 @@ def cmd_evaluate(args) -> int:
     # joblib/pickle executes code on load: only our own artifact is loaded, and only after its
     # SHA-256 was verified against frozen_config.json above.
     pipe = joblib.load(out / frozen["model_file"])
-    s_model = model_scores(pipe, frame_t[list(C.FEATURE_COLUMNS)])
+    mode = frozen.get("scoring_mode", "batch")
+    if mode not in {"batch", "single_row_v1"}:
+        raise EvaluationPrerequisiteError(f"unsupported frozen scoring mode: {mode}")
+    score_partition = serving_scores if mode == "single_row_v1" else model_scores
+    s_model = score_partition(pipe, frame_t[list(C.FEATURE_COLUMNS)])
     base = ConstantScoreBaseline(prevalence=frozen["thresholds"]["baseline"]["baseline_prevalence"])
     s_base = base.score(len(frame_t))
     thr_m = float.fromhex(frozen["thresholds"]["model"]["threshold_hex"])

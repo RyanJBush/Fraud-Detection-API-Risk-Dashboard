@@ -5,7 +5,8 @@ kept (no rounding, no epsilon, no threshold change), so a score sitting exactly 
 when served singly. These tests pin that behaviour: the API must equal OFFLINE SINGLE-ROW scoring exactly, and the
 confirmed real boundary case must stay documented and reproducible (skipped when the private real data is absent).
 """
-import joblib
+import os
+from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
@@ -19,9 +20,9 @@ from fraudrisk.thresholds import review_flags
 
 from conftest import FIXTURE
 
-ROOT = __import__("pathlib").Path(__file__).resolve().parents[1]
-REAL_ART = ROOT / "artifacts" / "real"
-REAL_DATA = ROOT / "data" / "raw" / "creditcard.arff"
+ROOT = Path(__file__).resolve().parents[1]
+REAL_ART = Path(os.environ.get("FRAUDRISK_TEST_REAL_ART", ROOT / "artifacts" / "real"))
+REAL_DATA = Path(os.environ.get("FRAUDRISK_TEST_REAL_DATA", ROOT / "data" / "raw" / "creditcard.arff"))
 
 
 def test_api_equals_offline_single_row_scoring_exactly_on_every_synthetic_test_row(synthetic_run):
@@ -71,15 +72,16 @@ def test_confirmed_real_boundary_case_is_reproduced_and_api_matches_offline_sing
     boundary = saved[saved["model_score"] == thr]
     assert len(boundary) == 1
     boundary_row = str(boundary.index[0])
-    batch_score = float(boundary.iloc[0]["model_score"])
     single = float(model_scores(bundle.pipeline, features_to_frame(feats(boundary_row)))[0])
-    assert batch_score == thr               # the threshold was selected AS this batch score
-    assert single != batch_score
-    assert abs(single - batch_score) < 2e-16 and abs(single - batch_score) / batch_score < 2e-15
-    assert batch_score >= thr and not (single >= thr)               # flagged in the batch, not flagged singly
+    if frozen.get("scoring_mode") == "single_row_v1":
+        assert single == thr
+    else:
+        # The archived batch freeze lost this validation flag on the one-row path.
+        assert 0 < thr - single < 2e-16
     with TestClient(create_app(REAL_ART)) as c:
         body = c.post("/score", json={"features": feats(boundary_row)}).json()
-        assert body["model_score"] == single and body["threshold"] == thr and body["review_flag"] is False
+        assert body["model_score"] == single and body["threshold"] == thr
+        assert body["review_flag"] is (single >= thr)
         # elsewhere the API still equals offline single-row scoring exactly, and tracks the saved batch scores closely
         sample = saved.sample(25, random_state=5)
         for rid, r in sample.iterrows():

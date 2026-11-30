@@ -177,7 +177,19 @@ def fit_on_training_rows(
 
 def model_scores(pipe: Pipeline, df: pd.DataFrame) -> np.ndarray:
     """Model score = predicted probability of Class 1, full float64 precision. Not calibrated."""
-    X = prepare_scoring_frame(df)
+    return _prepared_scores(pipe, prepare_scoring_frame(df))
+
+
+def serving_scores(pipe: Pipeline, df: pd.DataFrame) -> np.ndarray:
+    """Score a partition with the same one-row scaler and classifier calls as the API."""
+    frame = prepare_scoring_frame(df)
+    return np.fromiter(
+        (_prepared_scores(pipe, frame.iloc[i:i + 1])[0] for i in range(len(frame))),
+        dtype=np.float64, count=len(frame),
+    )
+
+
+def _prepared_scores(pipe: Pipeline, X: pd.DataFrame) -> np.ndarray:
     clf = pipe.named_steps["classifier"]
     if list(clf.classes_) != list(C.LABELS):
         raise DataValidationError("unexpected classes_ in fitted classifier")

@@ -120,6 +120,28 @@ def test_app_calls_the_live_api_and_shows_the_actual_response(monkeypatch, synth
         m.value for m in at.markdown)
 
 
+def test_page_flags_validation_transaction_at_exact_frozen_threshold(monkeypatch, synthetic_run, live_api):
+    from conftest import FIXTURE
+    from fraudrisk.constants import FEATURE_COLUMNS
+
+    data = load_dashboard_data(synthetic_run)
+    threshold = row_metrics(data.candidates, data.frozen_index)["threshold"]
+    scores = pd.read_csv(synthetic_run / "validation_scores.csv.gz")
+    boundary_id = scores.loc[scores["model_score"] == threshold, "row_id"].iloc[0]
+    members = pd.read_csv(synthetic_run / "split_membership.csv.gz").set_index("row_id")
+    row = pd.read_csv(FIXTURE).iloc[members.at[boundary_id, "row_number"]]
+    features = {key: float(row[key]) for key in FEATURE_COLUMNS}
+    at = run_app(monkeypatch, synthetic_run, live_api)
+    at.text_area(key="payload_text").set_value(json.dumps(features)).run()
+    at.button(key="score_button").click().run()
+    assert not at.exception
+    shown = at.json[0].value
+    shown = json.loads(shown) if isinstance(shown, str) else shown
+    assert shown["model_score"] == shown["threshold"] == threshold
+    assert shown["review_flag"] is True
+    assert any("review_flag = True" in item.value for item in at.markdown)
+
+
 def test_app_survives_bad_input_and_a_down_api(monkeypatch, synthetic_run, live_api):
     at = run_app(monkeypatch, synthetic_run, live_api)
     at.text_area(key="payload_text").set_value('{"V1": true}').run()

@@ -24,7 +24,24 @@ covered by that licence (see [Licence](#licence)).
 >   [publication notes](docs/publication.md).
 > - Outputs are **model scores**. Calibration was not evaluated.
 
-## Verified held-out results (real data, batch evaluation)
+## Serving-path evaluation
+
+Validation selected the inclusive review threshold `0.11129646331946597` by maximizing F1 on 56,963 chronological validation rows. The archived batch threshold was `0.11129646331946615`. Both evaluations used the same serialized model (SHA-256 `74c02a2af5eac43b0b0f44f147408d35b62f477a577c07afcd4ee2357eaccaa2`). The API flags the transaction at the new validation threshold, bringing the serving decision into agreement with the dashboard's frozen validation view.
+
+| Held-out measure | Archived batch | Single-row serving |
+|---|---:|---:|
+| Average precision | 0.696381 | 0.696381 |
+| Precision | 0.675000 | 0.675000 |
+| Recall | 0.720000 | 0.720000 |
+| F1 | 0.696774 | 0.696774 |
+| True positives | 54 | 54 |
+| False positives | 26 | 26 |
+| False negatives | 21 | 21 |
+| True negatives | 56,861 | 56,861 |
+
+The test partition contained 56,962 transactions and 75 labeled frauds. The full-precision metrics for both scorers and both test populations are in [the serving-path report](reports/serving-v1.json). For the same data and environment, follow the [pipeline commands](#pipeline-commands-offline), then run `python scripts/export_serving_report.py artifacts/serving-v1 reports/serving-v1.json`. The timestamped freeze and its checksum identify each individual run. Dataset attribution and reuse terms are in [NOTICE_DATA.md](NOTICE_DATA.md).
+
+## Archived held-out results (real data, batch evaluation)
 
 Both scorers use the same 56,962 chronological test rows, with **75 labeled frauds** (prevalence **0.131667%**).
 Thresholds were selected on validation only by maximizing F1; ties select the highest threshold.
@@ -37,7 +54,7 @@ Thresholds were selected on validation only by maximizing F1; ties select the hi
 The model threshold is `0.11129646331946615`; the baseline score/threshold is the training prevalence,
 `0.002106716915766435`. AP means `sklearn.metrics.average_precision_score`, not trapezoidal PR-AUC.
 These are point estimates from 75 positives, not business-savings estimates or evidence of deployment performance.
-The documented batch/single-row boundary exception still applies.
+These figures describe the archived batch run. See the serving-path comparison above for the current threshold.
 
 | Partition | Rows | Labeled fraud | Labeled non-fraud | Fraud prevalence |
 |---|---:|---:|---:|---:|
@@ -126,7 +143,7 @@ python scripts/verify_loopback.py 8000 8501
 ```
 
 To use the real model instead, first run the real-data pipeline below and set `FRAUDRISK_ARTIFACT_DIR` to the absolute
-`artifacts\real` path in **both** terminals. Use a separate output directory when reproducing an already-frozen run.
+`artifacts\serving-v1` path in **both** terminals. Use a separate output directory when reproducing an already-frozen run.
 The API checks model/config checksums before loading; neither service retrains or changes a threshold.
 Strict JSON validation rejects duplicate keys and non-standard constants before any dashboard request is sent.
 
@@ -153,11 +170,10 @@ Overflow inside scoring is detected where it happens (the scaler, then the linea
 condition becomes a 422, any other fault stays a server error. Successful responses always hold a finite score in [0, 1]; absurdly
 large inputs can saturate the score to exactly 0.0 or 1.0. The verified malformed-input and numerical-overflow cases return controlled 4xx responses; unrelated server faults remain 500s. Errors look like `{"error": {"code": "...", "message": "..."}}`.
 
-### Batch evaluation versus single-row serving (confirmed numerical limitation)
+### Historical batch evaluation and the serving boundary
 
 Offline and API scoring run the same code (`fraudrisk.modeling`), and the API equals **offline single-row** scoring bit for bit.
-But a one-row `predict_proba` and a many-row (batch) call can differ in the last bits (BLAS summation order). All saved evaluation
-numbers (validation selection, test metrics, the dashboard tables) are **batch** results; the API is **single-row**.
+But a one-row `predict_proba` and a many-row (batch) call can differ in the last bits (BLAS summation order). The original evaluation and its dashboard used batch scores. New runs select thresholds and score held-out rows using the one-row path.
 
 The rule stays exactly `model_score >= threshold`: no rounding, no epsilon, no threshold change. A batch score
 exactly on the threshold can fall just below it when scored singly. The private v4 review reproduced one such
@@ -173,7 +189,7 @@ The earlier spot check covered 1,206 real test rows only. A reported full scan o
 
 Thus the reviewed test review set is unchanged under single-row serving. At the frozen threshold, single-row
 validation scoring has 41 true positives rather than the batch view's 42. These aggregate scan results were reported
-in v4; the numerical boundary behavior was independently reproduced. No threshold was changed or reselected.
+in v4; the numerical boundary behavior was independently reproduced. The v4 comparison used the original threshold throughout.
 
 ## Pipeline commands (offline)
 
@@ -182,12 +198,12 @@ policy (`policy/overlap_policy_real_v1.json`).
 
 ```bash
 python scripts/fetch_data.py
-python -m fraudrisk data-check --data data/raw/creditcard.arff --data-kind real --data-manifest data/manifest.json --out artifacts/real
-python -m fraudrisk split      --data data/raw/creditcard.arff --data-kind real --data-manifest data/manifest.json --out artifacts/real --overlap-policy policy/overlap_policy_real_v1.json
-python -m fraudrisk train      --data data/raw/creditcard.arff --data-kind real --data-manifest data/manifest.json --out artifacts/real --overlap-policy policy/overlap_policy_real_v1.json
-python -m fraudrisk evaluate   --data data/raw/creditcard.arff --data-kind real --data-manifest data/manifest.json --out artifacts/real --overlap-policy policy/overlap_policy_real_v1.json
-python -I scripts/independent_split_check.py   data/raw/creditcard.arff artifacts/real
-python -I scripts/independent_results_check.py data/raw/creditcard.arff artifacts/real
+python -m fraudrisk data-check --data data/raw/creditcard.arff --data-kind real --data-manifest data/manifest.json --out artifacts/serving-v1
+python -m fraudrisk split      --data data/raw/creditcard.arff --data-kind real --data-manifest data/manifest.json --out artifacts/serving-v1 --overlap-policy policy/overlap_policy_real_v1.json
+python -m fraudrisk train      --data data/raw/creditcard.arff --data-kind real --data-manifest data/manifest.json --out artifacts/serving-v1 --overlap-policy policy/overlap_policy_real_v1.json
+python -m fraudrisk evaluate   --data data/raw/creditcard.arff --data-kind real --data-manifest data/manifest.json --out artifacts/serving-v1 --overlap-policy policy/overlap_policy_real_v1.json
+python -I scripts/independent_split_check.py   data/raw/creditcard.arff artifacts/serving-v1
+python -I scripts/independent_results_check.py data/raw/creditcard.arff artifacts/serving-v1
 ```
 
 Re-running `train` rewrites `frozen_config.json` and the model with new timestamps; the verified artifacts in this project were

@@ -4,9 +4,11 @@
 preserved frozen real run. It contains no transaction features, row identifiers, membership lists, or per-row scores.
 It is a static report, not a model bundle and not the input to the synthetic demo.
 
-Evaluation uses whole-partition batches. The API uses single-row scoring; a documented floating-point boundary case
+The archived evaluation used whole-partition batches. The API uses single-row scoring; a documented floating-point boundary case
 changes one validation flag. The reported full test scan found no flag differences. No calibration, savings, or
 deployment performance is claimed. Hosted CI passed on the first public commit (see the README for the run link).
+
+The serving-path rerun is recorded separately in [serving-v1.json](serving-v1.json). The README gives the reproduction commands.
 
 Contains information from [Credit Card Fraud Detection](https://www.kaggle.com/datasets/mlg-ulb/creditcardfraud),
 made available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/);
