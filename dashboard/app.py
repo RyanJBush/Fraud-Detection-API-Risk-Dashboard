@@ -199,14 +199,12 @@ st.info(
     "and average precision are not a pure measure of leakage. It makes no claim of entity independence, duplicate removal "
     "or leakage removal; it removes only exact repeats of a training or validation feature vector."
 )
-st.warning(
-    "**Batch evaluation versus single-row serving.** Saved evaluation tables use whole-partition batch scores. "
-    "The API scores one transaction at a time, and a one-row call can differ from the batch score in the last bits "
-    "because of floating-point summation order. The rule `score >= threshold` stays exact, with no rounding or "
-    "tolerance. A batch score exactly on the threshold can therefore be flagged differently when served singly. "
-    + ("In the reviewed real run, one validation flag and no test flags differed. " if D.data_kind == "real" else "")
-    + "The test tables above are batch results."
-)
+if D.frozen.get("scoring_mode") == "single_row_v1":
+    st.caption("Validation thresholds and test metrics use the same single-row scoring path as the API. "
+               "A score equal to the frozen threshold is flagged for review.")
+else:
+    st.warning("Archived batch evaluation. The API scores one transaction at a time. "
+               "Floating-point differences can change decisions at the threshold.")
 
 # ------------------------------------------------------------------------------------------------ limitations
 st.header("5. Limits you should know")

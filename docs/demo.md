@@ -71,7 +71,7 @@ Explain that `review_flag = model_score >= threshold` and that calibration has n
    **Nothing was scored**, identify the duplicate, and send no API request. Restore the valid example afterward.
 6. Distinguish this synthetic demo from the independently verified real-data batch results in `reports/heldout_results.json`.
    Mention the two-day historical window, 75 real test positives, unknown PCA meanings, unavailable entity identifiers,
-   and the documented batch/single-row boundary exception. Make no business-savings claim.
+   and the archived boundary case resolved by selecting the new threshold on one-row scores. Make no business-savings claim.
 
 ## 6. Stop and verify
 

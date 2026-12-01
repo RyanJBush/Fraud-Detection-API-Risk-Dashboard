@@ -52,8 +52,7 @@ def test_api_scores_agree_with_offline_scoring_on_multiple_examples(client, synt
         assert set(body) == {"model_version", "model_score", "threshold", "threshold_version", "review_flag", "score_note"}
 
 
-def test_api_scores_match_saved_batch_scores_within_float_noise(client, synthetic_run):
-    """The batch scores saved by `evaluate` and one-row API scores differ at most in the last bits."""
+def test_api_scores_match_saved_serving_scores_exactly(client, synthetic_run):
     saved = pd.read_csv(synthetic_run / "test_scores.csv.gz")
     mem = pd.read_csv(synthetic_run / "split_membership.csv.gz").set_index("row_id")
     raw = pd.read_csv(FIXTURE)
@@ -61,9 +60,8 @@ def test_api_scores_match_saved_batch_scores_within_float_noise(client, syntheti
     for _, r in saved.sample(25, random_state=1).iterrows():
         feats = raw.iloc[int(mem.loc[r["row_id"], "row_number"])]
         body = client.post("/score", json=payload(feats.to_dict())).json()
-        assert abs(body["model_score"] - r["model_score"]) <= 1e-13 * max(1.0, abs(r["model_score"]))
-        if abs(r["model_score"] - thr) > 1e-9:  # away from the boundary the flags must agree exactly
-            assert body["review_flag"] == bool(r["model_score"] >= thr)
+        assert body["model_score"] == r["model_score"]
+        assert body["review_flag"] == bool(r["model_score"] >= thr)
 
 
 def test_integers_and_floats_give_identical_scores(client):
