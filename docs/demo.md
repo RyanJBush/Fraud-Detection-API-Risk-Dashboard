@@ -69,8 +69,10 @@ Explain that `review_flag = model_score >= threshold` and that calibration has n
 4. Show that the frozen validation view and final test tables stay unchanged.
 5. Add a repeated key such as `"V1": 999.0, "V1": 0.0` to the feature JSON and click score. The page must say
    **Nothing was scored**, identify the duplicate, and send no API request. Restore the valid example afterward.
-6. Distinguish this synthetic demo from the independently verified real-data batch results in `reports/heldout_results.json`.
-   Mention the two-day historical window, 75 real test positives, unknown PCA meanings, unavailable entity identifiers,
+6. Distinguish this synthetic demo from the real-data results in `reports/serving-v1.json`. They score each test row
+   through the same one-row path as the API (`scoring_mode: single_row_v1`) and were independently reproduced; the
+   archived batch-scored results remain in `reports/heldout_results.json`. Mention the two-day historical window,
+   75 real test positives, unknown PCA meanings, unavailable entity identifiers,
    and the archived boundary case resolved by selecting the new threshold on one-row scores. Make no business-savings claim.
 
 ## 6. Stop and verify
